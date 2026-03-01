@@ -362,23 +362,25 @@ const CombinedShapeProperties = ({
         }}
       >
         <Popover.Trigger asChild>
-          <button
-            type="button"
-            className={clsx("compact-action-button properties-trigger", {
-              active: isOpen,
-            })}
-            title={t("labels.stroke")}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
+          <Tooltip asChild label={t("labels.stroke")}>
+            <button
+              type="button"
+              className={clsx("compact-action-button properties-trigger", {
+                active: isOpen,
+              })}
+              aria-label={t("labels.stroke")}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
 
-              setAppState({
-                openPopup: isOpen ? null : "compactStrokeStyles",
-              });
-            }}
-          >
-            {adjustmentsIcon}
-          </button>
+                setAppState({
+                  openPopup: isOpen ? null : "compactStrokeStyles",
+                });
+              }}
+            >
+              {adjustmentsIcon}
+            </button>
+          </Tooltip>
         </Popover.Trigger>
         {isOpen && (
           <PropertiesPopover
@@ -454,50 +456,52 @@ const CombinedArrowProperties = ({
         }}
       >
         <Popover.Trigger asChild>
-          <button
-            type="button"
-            className={clsx("compact-action-button properties-trigger", {
-              active: isOpen,
-            })}
-            title={t("labels.arrowtypes")}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
+          <Tooltip asChild label={t("labels.arrowtypes")}>
+            <button
+              type="button"
+              className={clsx("compact-action-button properties-trigger", {
+                active: isOpen,
+              })}
+              aria-label={t("labels.arrowtypes")}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
 
-              setAppState({
-                openPopup: isOpen ? null : "compactArrowProperties",
-              });
-            }}
-          >
-            {(() => {
-              // Show an icon based on the current arrow type
-              const arrowType = getFormValue(
-                targetElements,
-                app,
-                (element) => {
-                  if (isArrowElement(element)) {
-                    return element.elbowed
-                      ? "elbow"
-                      : element.roundness
-                      ? "round"
-                      : "sharp";
-                  }
-                  return null;
-                },
-                (element) => isArrowElement(element),
-                (hasSelection) =>
-                  hasSelection ? null : appState.currentItemArrowType,
-              );
+                setAppState({
+                  openPopup: isOpen ? null : "compactArrowProperties",
+                });
+              }}
+            >
+              {(() => {
+                // Show an icon based on the current arrow type
+                const arrowType = getFormValue(
+                  targetElements,
+                  app,
+                  (element) => {
+                    if (isArrowElement(element)) {
+                      return element.elbowed
+                        ? "elbow"
+                        : element.roundness
+                        ? "round"
+                        : "sharp";
+                    }
+                    return null;
+                  },
+                  (element) => isArrowElement(element),
+                  (hasSelection) =>
+                    hasSelection ? null : appState.currentItemArrowType,
+                );
 
-              if (arrowType === "elbow") {
-                return elbowArrowIcon;
-              }
-              if (arrowType === "round") {
-                return roundArrowIcon;
-              }
-              return sharpArrowIcon;
-            })()}
-          </button>
+                if (arrowType === "elbow") {
+                  return elbowArrowIcon;
+                }
+                if (arrowType === "round") {
+                  return roundArrowIcon;
+                }
+                return sharpArrowIcon;
+              })()}
+            </button>
+          </Tooltip>
         </Popover.Trigger>
         {isOpen && (
           <PropertiesPopover
@@ -551,28 +555,30 @@ const CombinedTextProperties = ({
         }}
       >
         <Popover.Trigger asChild>
-          <button
-            type="button"
-            className={clsx("compact-action-button properties-trigger", {
-              active: isOpen,
-            })}
-            title={t("labels.textAlign")}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
+          <Tooltip asChild label={t("labels.textAlign")}>
+            <button
+              type="button"
+              className={clsx("compact-action-button properties-trigger", {
+                active: isOpen,
+              })}
+              aria-label={t("labels.textAlign")}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
 
-              if (isOpen) {
-                setAppState({ openPopup: null });
-              } else {
-                if (appState.editingTextElement) {
-                  saveCaretPosition();
+                if (isOpen) {
+                  setAppState({ openPopup: null });
+                } else {
+                  if (appState.editingTextElement) {
+                    saveCaretPosition();
+                  }
+                  setAppState({ openPopup: "compactTextProperties" });
                 }
-                setAppState({ openPopup: "compactTextProperties" });
-              }
-            }}
-          >
-            {TextSizeIcon}
-          </button>
+              }}
+            >
+              {TextSizeIcon}
+            </button>
+          </Tooltip>
         </Popover.Trigger>
         {appState.openPopup === "compactTextProperties" && (
           <PropertiesPopover
@@ -662,22 +668,24 @@ const CombinedExtraActions = ({
         }}
       >
         <Popover.Trigger asChild>
-          <button
-            type="button"
-            className={clsx("compact-action-button properties-trigger", {
-              active: isOpen,
-            })}
-            title={t("labels.actions")}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setAppState({
-                openPopup: isOpen ? null : "compactOtherProperties",
-              });
-            }}
-          >
-            {DotsHorizontalIcon}
-          </button>
+          <Tooltip asChild label={t("labels.actions")}>
+            <button
+              type="button"
+              className={clsx("compact-action-button properties-trigger", {
+                active: isOpen,
+              })}
+              aria-label={t("labels.actions")}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setAppState({
+                  openPopup: isOpen ? null : "compactOtherProperties",
+                });
+              }}
+            >
+              {DotsHorizontalIcon}
+            </button>
+          </Tooltip>
         </Popover.Trigger>
         {isOpen && (
           <PropertiesPopover

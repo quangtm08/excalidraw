@@ -182,12 +182,19 @@ describe("hitElementItself cache", () => {
 
   it("override does not affect caching", () => {
     const element = API.createElement({
-      type: "rectangle",
+      type: "line",
       x: 0,
       y: 0,
       width: 100,
       height: 100,
       backgroundColor: "transparent",
+      points: [
+        [0, 0],
+        [100, 0],
+        [100, 100],
+        [0, 100],
+        [0, 0],
+      ] as LocalPoint[],
     });
     const elementsMap = arrayToMap([element]);
     const point = pointFrom<GlobalPoint>(50, 50);
@@ -214,5 +221,28 @@ describe("hitElementItself cache", () => {
         overrideShouldTestInside: true,
       }),
     ).toBe(true);
+  });
+});
+
+describe("transparent fill hit testing (Nous)", () => {
+  it("hits inside a transparent rectangle", () => {
+    const element = API.createElement({
+      type: "rectangle",
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 100,
+      backgroundColor: "transparent",
+    });
+    const elementsMap = arrayToMap([element]);
+
+    const hit = hitElementItself({
+      point: pointFrom<GlobalPoint>(50, 50),
+      element,
+      threshold: 0,
+      elementsMap,
+    });
+
+    expect(hit).toBe(true);
   });
 });

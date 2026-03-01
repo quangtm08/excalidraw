@@ -81,6 +81,14 @@ type TooltipProps = {
   long?: boolean;
   style?: React.CSSProperties;
   disabled?: boolean;
+  /**
+   * When true, doesn't render a wrapper element and instead clones the single
+   * child element to attach tooltip handlers.
+   *
+   * Useful when the tooltip target must remain the direct child (e.g. Radix
+   * `Popover.Trigger asChild`).
+   */
+  asChild?: boolean;
 };
 
 export const Tooltip = ({
@@ -89,14 +97,36 @@ export const Tooltip = ({
   long = false,
   style,
   disabled,
+  asChild = false,
 }: TooltipProps) => {
   useEffect(() => {
     return () =>
       getTooltipDiv().classList.remove("excalidraw-tooltip--visible");
   }, []);
   if (disabled) {
-    return null;
+    return <>{children}</>;
   }
+
+  if (asChild && React.isValidElement(children)) {
+    const child = children as React.ReactElement<any>;
+    return React.cloneElement(child, {
+      onPointerEnter: (event: React.PointerEvent) => {
+        child.props?.onPointerEnter?.(event);
+        updateTooltip(
+          event.currentTarget as unknown as HTMLDivElement,
+          getTooltipDiv(),
+          label,
+          long,
+        );
+      },
+      onPointerLeave: (event: React.PointerEvent) => {
+        child.props?.onPointerLeave?.(event);
+        getTooltipDiv().classList.remove("excalidraw-tooltip--visible");
+      },
+      style: { ...(child.props?.style ?? {}), ...(style ?? {}) },
+    });
+  }
+
   return (
     <div
       className="excalidraw-tooltip-wrapper"

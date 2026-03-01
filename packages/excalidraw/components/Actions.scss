@@ -183,6 +183,30 @@
   overflow-x: hidden;
 }
 
+// Nous: when used as the floating selection toolbar, render the compact actions
+// horizontally (Miro-style) instead of the default vertical stack.
+.floating-shape-actions {
+  .compact-shape-actions {
+    flex-direction: row;
+    align-items: center;
+    max-height: unset;
+    overflow-y: hidden;
+    overflow-x: auto;
+    padding: 0.375rem 0.5rem;
+
+    // Hide scrollbars where supported (still scrollable via trackpad).
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .compact-action-item {
+    min-height: unset;
+  }
+}
+
 .mobile-shape-actions {
   z-index: 999;
   display: flex;

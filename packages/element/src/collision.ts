@@ -82,6 +82,14 @@ export const shouldTestInside = (element: ExcalidrawElement) => {
     return false;
   }
 
+  // Nous customization:
+  // Treat the whole shape area as hittable even when the fill is transparent.
+  // This makes selecting transparent shapes consistent (click anywhere inside),
+  // at the expense of "click-through" behavior for transparent fills.
+  if (!isLinearElement(element) && !isFreeDrawElement(element)) {
+    return true;
+  }
+
   const isDraggableFromInside =
     !isTransparent(element.backgroundColor) ||
     hasBoundTextElement(element) ||

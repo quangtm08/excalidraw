@@ -378,6 +378,25 @@ body.excalidraw-cursor-resize * {
     }
   }
 
+  .floating-shape-actions {
+    position: fixed;
+    z-index: 10;
+    cursor: default;
+    pointer-events: none !important;
+    transform: translate(
+      -50%,
+      calc(-100% - var(--floating-shape-actions-gap, 12px))
+    );
+
+    & > * {
+      pointer-events: var(--ui-pointerEvents);
+    }
+
+    &--below {
+      transform: translate(-50%, var(--floating-shape-actions-gap, 12px));
+    }
+  }
+
   .App-menu_top > *:last-child {
     justify-self: flex-end;
   }

@@ -2,15 +2,15 @@ import clsx from "clsx";
 import React from "react";
 
 import {
-  CLASSES,
   DEFAULT_SIDEBAR,
   TOOL_TYPE,
   arrayToMap,
   capitalizeString,
   isShallowEqual,
+  sceneCoordsToViewportCoords,
 } from "@excalidraw/common";
 
-import { mutateElement } from "@excalidraw/element";
+import { getCommonBounds, mutateElement } from "@excalidraw/element";
 
 import { showSelectedShapeActions } from "@excalidraw/element";
 
@@ -28,7 +28,6 @@ import { t } from "../i18n";
 import { calculateScrollCenter } from "../scene";
 
 import {
-  SelectedShapeActions,
   ShapesSwitcher,
   CompactShapeActions,
 } from "./Actions";
@@ -43,8 +42,8 @@ import { PenModeButton } from "./PenModeButton";
 import Footer from "./footer/Footer";
 import { isSidebarDockedAtom } from "./Sidebar/Sidebar";
 import MainMenu from "./main-menu/MainMenu";
-import { ActiveConfirmDialog } from "./ActiveConfirmDialog";
-import { useEditorInterface, useStylesPanelMode } from "./App";
+	import { ActiveConfirmDialog } from "./ActiveConfirmDialog";
+	import { useEditorInterface, useExcalidrawContainer, useStylesPanelMode } from "./App";
 import { OverwriteConfirmDialog } from "./OverwriteConfirm/OverwriteConfirm";
 import { sidebarRightIcon } from "./icons";
 import { DefaultSidebar } from "./DefaultSidebar";
@@ -136,7 +135,7 @@ const DefaultOverwriteConfirmDialog = () => {
   );
 };
 
-const LayerUI = ({
+	const LayerUI = ({
   actionManager,
   appState,
   files,
@@ -158,10 +157,14 @@ const LayerUI = ({
   isCollaborating,
   generateLinkForSelection,
 }: LayerUIProps) => {
-  const editorInterface = useEditorInterface();
-  const stylesPanelMode = useStylesPanelMode();
-  const isCompactStylesPanel = stylesPanelMode === "compact";
-  const tunnels = useInitializeTunnels();
+	  const CLICK_MAX_DURATION_MS = 250;
+	  const DRAG_THRESHOLD_PX = 3;
+
+	  const editorInterface = useEditorInterface();
+	  const { container: excalidrawContainer } = useExcalidrawContainer();
+	  const stylesPanelMode = useStylesPanelMode();
+	  const isCompactStylesPanel = stylesPanelMode === "compact";
+	  const tunnels = useInitializeTunnels();
 
   const spacing = isCompactStylesPanel
     ? {
@@ -184,6 +187,169 @@ const LayerUI = ({
   const TunnelsJotaiProvider = tunnels.tunnelsJotai.Provider;
 
   const [eyeDropperState, setEyeDropperState] = useAtom(activeEyeDropperAtom);
+
+	  // Gate floating selection toolbar so it shows only after a qualifying
+	  // click+release (not during drag/hold).
+  const latestAppStateRef = React.useRef(appState);
+  const pointerGestureRef = React.useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startAt: number;
+    didMove: boolean;
+    hadSelectionAtDown: boolean;
+  } | null>(null);
+  const scrollIdleTimeoutRef = React.useRef<number | null>(null);
+  const [allowFloatingShapeActions, setAllowFloatingShapeActions] =
+    React.useState(true);
+  const [isViewportMoving, setIsViewportMoving] = React.useState(false);
+
+	  React.useEffect(() => {
+	    latestAppStateRef.current = appState;
+	  }, [appState]);
+
+  React.useEffect(() => {
+    if (!excalidrawContainer) {
+      return;
+    }
+
+	    const dragThresholdSq = DRAG_THRESHOLD_PX * DRAG_THRESHOLD_PX;
+
+	    const onPointerDown = (event: PointerEvent) => {
+	      // Ignore non-primary mouse buttons. For touch/pen, `button` may be 0.
+	      if (event.pointerType === "mouse" && event.button !== 0) {
+	        return;
+	      }
+
+	      const stateAtDown = latestAppStateRef.current;
+
+	      pointerGestureRef.current = {
+	        pointerId: event.pointerId,
+	        startX: event.clientX,
+	        startY: event.clientY,
+	        startAt: performance.now(),
+	        didMove: false,
+	        hadSelectionAtDown:
+	          Object.keys(stateAtDown.selectedElementIds).length > 0,
+	      };
+
+	      // Hide immediately (selection happens on pointerdown).
+	      setAllowFloatingShapeActions(false);
+
+	      const onPointerMoveWindow = (moveEvent: PointerEvent) => {
+	        const gesture = pointerGestureRef.current;
+	        if (!gesture || moveEvent.pointerId !== gesture.pointerId) {
+	          return;
+	        }
+
+	        const stateNow = latestAppStateRef.current;
+	        if (stateNow.selectedElementsAreBeingDragged) {
+	          gesture.didMove = true;
+	          return;
+	        }
+
+	        // Only treat movement as a "drag" if the gesture started on an
+	        // already-selected element(s). This avoids suppressing the toolbar
+	        // after lasso/box selection, where selection is created on pointerup.
+	        if (!gesture.hadSelectionAtDown || gesture.didMove) {
+	          return;
+	        }
+
+	        const dx = moveEvent.clientX - gesture.startX;
+	        const dy = moveEvent.clientY - gesture.startY;
+	        if (dx * dx + dy * dy > dragThresholdSq) {
+	          gesture.didMove = true;
+	        }
+	      };
+
+	      const finishGesture = (endEvent: PointerEvent) => {
+	        const gesture = pointerGestureRef.current;
+	        if (!gesture || endEvent.pointerId !== gesture.pointerId) {
+	          return;
+	        }
+
+	        const stateAtUp = latestAppStateRef.current;
+	        const elapsed = performance.now() - gesture.startAt;
+
+	        const selectionWasCreatedThisCycle =
+	          !gesture.hadSelectionAtDown &&
+	          Object.keys(stateAtUp.selectedElementIds).length > 0;
+
+	        const isClick = !gesture.didMove && elapsed <= CLICK_MAX_DURATION_MS;
+
+	        setAllowFloatingShapeActions(
+	          gesture.didMove ? false : isClick || selectionWasCreatedThisCycle,
+	        );
+
+	        pointerGestureRef.current = null;
+
+	        window.removeEventListener("pointermove", onPointerMoveWindow, true);
+	        window.removeEventListener("pointerup", finishGesture, true);
+	        window.removeEventListener("pointercancel", cancelGesture, true);
+	      };
+
+	      const cancelGesture = (cancelEvent: PointerEvent) => {
+	        const gesture = pointerGestureRef.current;
+	        if (!gesture || cancelEvent.pointerId !== gesture.pointerId) {
+	          return;
+	        }
+
+	        setAllowFloatingShapeActions(false);
+	        pointerGestureRef.current = null;
+
+	        window.removeEventListener("pointermove", onPointerMoveWindow, true);
+	        window.removeEventListener("pointerup", finishGesture, true);
+	        window.removeEventListener("pointercancel", cancelGesture, true);
+	      };
+
+	      window.addEventListener("pointermove", onPointerMoveWindow, true);
+	      window.addEventListener("pointerup", finishGesture, true);
+	      window.addEventListener("pointercancel", cancelGesture, true);
+	    };
+
+	    excalidrawContainer.addEventListener("pointerdown", onPointerDown, true);
+
+	    return () => {
+	      excalidrawContainer.removeEventListener(
+	        "pointerdown",
+	        onPointerDown,
+	        true,
+	      );
+	    };
+  }, [excalidrawContainer]);
+
+  // Hide the floating selection toolbar while the viewport is moving (trackpad
+  // pan/zoom, hand tool, etc.), and re-show it after a short idle period.
+  React.useEffect(() => {
+    const emitter = (app as any).onScrollChangeEmitter as
+      | { on: (cb: () => void) => (() => void) | void }
+      | undefined;
+
+    if (!emitter?.on) {
+      return;
+    }
+
+    const unsubscribe = emitter.on(() => {
+      setIsViewportMoving(true);
+      if (scrollIdleTimeoutRef.current) {
+        window.clearTimeout(scrollIdleTimeoutRef.current);
+      }
+      scrollIdleTimeoutRef.current = window.setTimeout(() => {
+        scrollIdleTimeoutRef.current = null;
+        setIsViewportMoving(false);
+      }, 120);
+    });
+
+    return () => {
+      if (scrollIdleTimeoutRef.current) {
+        window.clearTimeout(scrollIdleTimeoutRef.current);
+        scrollIdleTimeoutRef.current = null;
+      }
+      if (typeof unsubscribe === "function") {
+        unsubscribe();
+      }
+    };
+  }, [app]);
 
   const renderJSONExportDialog = () => {
     if (!UIOptions.canvasActions.export) {
@@ -234,52 +400,56 @@ const LayerUI = ({
   );
 
   const renderSelectedShapeActions = () => {
-    const isCompactMode = isCompactStylesPanel;
+    const fullAppState = app.state;
+    const selectedElements = app.scene.getSelectedElements(fullAppState);
+    if (!selectedElements.length) {
+      return null;
+    }
+
+    const [minX, minY, maxX] = getCommonBounds(selectedElements);
+    const centerX = (minX + maxX) / 2;
+
+    const { x: viewX, y: viewY } = sceneCoordsToViewportCoords(
+      { sceneX: centerX, sceneY: minY },
+      fullAppState,
+    );
+
+    const GAP_PX = 12;
+    const PADDING_PX = 8;
+
+    const clamp = (value: number, min: number, max: number) =>
+      Math.min(max, Math.max(min, value));
+
+    const minLeft = fullAppState.offsetLeft + PADDING_PX;
+    const maxLeft = fullAppState.offsetLeft + fullAppState.width - PADDING_PX;
+    const left = clamp(viewX, minLeft, maxLeft);
+
+    const distanceFromTop = viewY - fullAppState.offsetTop;
+    const distanceFromBottom = fullAppState.offsetTop + fullAppState.height - viewY;
+    const shouldPlaceBelow = distanceFromTop < 96 && distanceFromBottom > 96;
 
     return (
-      <Section
-        heading="selectedShapeActions"
-        className={clsx("selected-shape-actions zen-mode-transition", {
-          "transition-left": appState.zenModeEnabled,
+      <div
+        className={clsx("floating-shape-actions", {
+          "floating-shape-actions--below": shouldPlaceBelow,
         })}
+        style={{
+          left,
+          top: viewY,
+          // Used by CSS transform to include the configured gap.
+          ["--floating-shape-actions-gap" as string]: `${GAP_PX}px`,
+        }}
       >
-        {isCompactMode ? (
-          <Island
-            className={clsx("compact-shape-actions-island")}
-            padding={0}
-            style={{
-              // we want to make sure this doesn't overflow so subtracting the
-              // approximate height of hamburgerMenu + footer
-              maxHeight: `${appState.height - 166}px`,
-            }}
-          >
-            <CompactShapeActions
-              appState={appState}
-              elementsMap={app.scene.getNonDeletedElementsMap()}
-              renderAction={actionManager.renderAction}
-              app={app}
-              setAppState={setAppState}
-            />
-          </Island>
-        ) : (
-          <Island
-            className={CLASSES.SHAPE_ACTIONS_MENU}
-            padding={2}
-            style={{
-              // we want to make sure this doesn't overflow so subtracting the
-              // approximate height of hamburgerMenu + footer
-              maxHeight: `${appState.height - 166}px`,
-            }}
-          >
-            <SelectedShapeActions
-              appState={appState}
-              elementsMap={app.scene.getNonDeletedElementsMap()}
-              renderAction={actionManager.renderAction}
-              app={app}
-            />
-          </Island>
-        )}
-      </Section>
+        <Island className={clsx("compact-shape-actions-island")} padding={0}>
+          <CompactShapeActions
+            appState={appState}
+            elementsMap={app.scene.getNonDeletedElementsMap()}
+            renderAction={actionManager.renderAction}
+            app={app}
+            setAppState={setAppState}
+          />
+        </Island>
+      </div>
     );
   };
 
@@ -287,7 +457,7 @@ const LayerUI = ({
     const shouldRenderSelectedShapeActions = showSelectedShapeActions(
       appState,
       elements,
-    );
+    ) && allowFloatingShapeActions && !isViewportMoving;
 
     const shouldShowStats =
       appState.stats.open &&
@@ -303,14 +473,7 @@ const LayerUI = ({
             className={clsx("App-menu_top__left")}
           >
             {renderCanvasActions()}
-            <div
-              className={clsx("selected-shape-actions-container", {
-                "selected-shape-actions-container--compact":
-                  isCompactStylesPanel,
-              })}
-            >
-              {shouldRenderSelectedShapeActions && renderSelectedShapeActions()}
-            </div>
+            {shouldRenderSelectedShapeActions && renderSelectedShapeActions()}
           </Stack.Col>
           {!appState.viewModeEnabled &&
             appState.openDialog?.name !== "elementLinkSelector" && (

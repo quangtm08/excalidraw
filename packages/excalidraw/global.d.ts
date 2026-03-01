@@ -8,6 +8,14 @@ interface Window {
   gtag: Function;
   sa_event: Function;
   fathom: { trackEvent: Function };
+
+  /**
+   * Test hook (set in `components/App.tsx` via `createTestHook()`).
+   *
+   * Kept as `any` to avoid cross-package type coupling during declaration
+   * generation (packages like `@excalidraw/element` import Excalidraw types).
+   */
+  h: any;
 }
 
 interface CanvasRenderingContext2D {
